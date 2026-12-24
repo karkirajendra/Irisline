@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.intel/
+.venv/
+public/ort/
+*.zip
+*.pem
+__pycache__/
+.local-tools/
