@@ -303,8 +303,8 @@ function App() {
           {!video && state.ready && opt.view !== 'Motion' && (distant || opt.view === 'Eyes') && (
             <Level />
           )}
-          {opt.view === 'Motion' && state.tracked && !busy && (
-            <MotionPanel reading={state.movement} mirror={s().mirror} />
+          {opt.view === 'Motion' && (state.tracked || state.events) && !busy && (
+            <MotionPanel reading={state.movement} events={state.events} mirror={s().mirror} />
           )}
           {state.debug && <pre>{state.debug}</pre>}
           <section>

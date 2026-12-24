@@ -3,6 +3,7 @@ import { measure, type Measurement } from './eyes.ts'
 import { project, rotate, unit, fromIntel } from './pose.ts'
 import { distance, type Face, type Options, type Point } from './types.ts'
 import { Stabilizer } from './smoothing.ts'
+import { EventDetector } from './events.ts'
 export function estimate(q: Measurement, face: Face, w: number, h: number) {
   // Iris motion relative to both canthi, with the look blendshapes as a second cue.
   const geo = rotate(face.m, q.x * 1.9 + q.bx * 0.19, q.y * 2.6 + q.by * 0.31)
@@ -43,6 +44,8 @@ export class Tracker {
   private path = new FaceMotion()
   private history = new MovementHistory()
   private previous?: Previous
+  // Fixations, saccades, pursuit, blinks, winks and head gestures.
+  events = new EventDetector()
   search(time: number, w: number, h: number) {
     const predicted = this.path.predict(time)
     if (!this.last || !predicted) return { anchor: this.last }
@@ -65,6 +68,7 @@ export class Tracker {
     this.last = anchor
     this.pinned = !!anchor
     this.clearMotion()
+    this.events.reset()
   }
   track(faces: Face[], w: number, h: number, time: number, response: Options['response'] = 'Balanced') {
     const last = this.last
@@ -85,6 +89,7 @@ export class Tracker {
       )
     if (!all.length) {
       this.clearMotion()
+      this.events.lost(time)
       if (!this.pinned && !this.path.predict(time)) this.last = undefined
       return
     }
@@ -94,8 +99,13 @@ export class Tracker {
       this.pinned && all.length > 1 && this.path.predict(time) && all[1].score - all[0].score < 0.06
     if (!near || ambiguous) {
       this.clearMotion()
-      if (this.pinned) return
+      if (this.pinned) {
+        this.events.lost(time)
+        return
+      }
       this.path.reset()
+      // A different face starts its own event history.
+      if (last) this.events.reset()
     }
     const { face, q, where } = all[0]
     this.path.observe(where, time)
@@ -109,10 +119,13 @@ export class Tracker {
     if (raw && ray) this.previous = { q, raw, time }
     if (!ray) this.history.clear()
     const movement = ray && this.history.observe(q, where, time)
+    // Only a direction that produced a ray on this frame feeds gaze kinematics.
+    const events = this.events.observe(time, q, ray ? vector : undefined, moving)
     return {
       q,
       moving,
       movement,
+      events,
       changed: !!last && !near,
       others: all.filter((a) => a.q !== q).map((a) => a.q),
       vector,

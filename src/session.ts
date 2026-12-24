@@ -1,5 +1,6 @@
 import { hasDirection } from './pointers.ts'
 import type { Movement } from './motion.ts'
+import { describe, type EyeEvents } from './events.ts'
 import { RangeSearch } from './range.ts'
 import { lensInfo, quantize, type LensInfo } from './lens.ts'
 import { Camera } from './camera.ts'
@@ -27,6 +28,7 @@ export const idle = {
   ms: 0,
   debug: '',
   movement: undefined as Movement | undefined,
+  events: undefined as EyeEvents | undefined,
   target: '',
   cal: '',
   dot: undefined as Point | undefined,
@@ -507,19 +509,22 @@ export class Session {
       if (cue.anchor) this.range.aim(cue.anchor)
     }
     const search = this.tracker.search(time, frame.width, frame.height)
-    const data = this.distant
-      ? await this.range.detect(
-          frame,
-          small,
-          (input, includeScene) => this.detector.run(input, includeScene),
-          scene,
-          this.opt.scene || this.opt.multi,
-          this.camera.video.paused && !this.state.exporting,
-          search.anchor,
-          () => id !== this.generation || revision !== this.revision,
-          search.center
-        )
-      : await this.detector.run(small, scene)
+    // Every mode follows a small face with a native-resolution crop, so the
+    // eyes keep their pixels when the detector input is downscaled. Distance
+    // additionally opens 1920 × 1080. Lite skips the sweep for faces the full
+    // frame cannot find, which costs an extra inference per frame.
+    const data = await this.range.detect(
+      frame,
+      small,
+      (input, includeScene) => this.detector.run(input, includeScene),
+      scene,
+      this.opt.scene || this.opt.multi,
+      this.camera.video.paused && !this.state.exporting,
+      search.anchor,
+      () => id !== this.generation || revision !== this.revision,
+      search.center,
+      this.opt.performance !== 'Lite'
+    )
     if (id !== this.generation || revision !== this.revision) return
     const now = performance.now()
     const fps = this.monitor.sample(now - start)
@@ -529,7 +534,7 @@ export class Session {
     }
     // All positions are normalized to the source. Keep resolution tests in detector pixels.
     this.faces = data.faces
-    if (!this.distant) for (const face of data.faces) face.sampleScale = small.width / frame.width
+    // RangeSearch sets the scale: 1 for native crops, small/frame for the full frame.
     const t = this.tracker.track(data.faces, frame.width, frame.height, time, this.opt.response)
     if (t?.changed || (!t && now - this.lastFace > 750 && this.neutral.offset)) {
       this.neutral = new Neutral()
@@ -585,7 +590,9 @@ export class Session {
         : ''
     const guidance = t
       ? t.q.width < 14
-        ? 'Too few pixels · move closer or zoom'
+        ? this.distant
+          ? 'Too few pixels · move closer or zoom'
+          : 'Too few pixels · move closer or try Distance'
         : !t.ray && Math.abs(t.q.head.yaw) > 0.48
           ? 'Face the lens more directly'
           : Math.abs(t.q.head.pitch) > 0.37
@@ -593,7 +600,9 @@ export class Session {
             : Math.abs(t.q.head.roll) > 0.25
               ? 'Align the eyes horizontally'
               : t.q.width < 21
-                ? 'Fine detail limited · try more light or zoom'
+                ? this.distant
+                  ? 'Fine detail limited · try more light or zoom'
+                  : 'Fine detail limited · try Distance or more light'
                 : ''
       : ''
 
@@ -633,6 +642,19 @@ export class Session {
         t.q.quality.toFixed(2) +
         ' · light ' +
         Math.round(t.q.light)
+    if (this.opt.view === 'Debug' && t?.events) {
+      const e = t.events
+      if (debug) debug += '\n'
+      debug +=
+        e.phase +
+        (e.phase === 'Fixation' ? ' ' + (e.fixation / 1000).toFixed(1) + ' s' : '') +
+        ' · saccades ' +
+        e.saccades +
+        ' · blinks ' +
+        e.blinks +
+        (e.rate !== undefined ? ' (' + Math.round(e.rate) + '/min)' : '') +
+        (e.last ? ' · ' + describe(e.last, this.mirror) : '')
+    }
     const times = this.clip?.times
     const index = times ? findFrame(times, seconds) : 0
     this.patch({
@@ -643,6 +665,7 @@ export class Session {
       frame: index,
       debug,
       movement: t?.movement,
+      events: t?.events,
       faces: this.faces.length,
       detail,
       guidance:

@@ -712,6 +712,54 @@ input[type='color'] {
   font-size: 12px;
   font-weight: 550;
 }
+.motion-panel .events {
+  grid-column: 1 / -1;
+  margin: 10px 12px 0;
+  padding-top: 9px;
+  border-top: 1px solid #ffffff24;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 3px 10px;
+  text-align: left;
+}
+.motion-panel .events b {
+  grid-row: span 2;
+  min-width: 92px;
+  padding: 5px 9px;
+  border-radius: 9px;
+  background: #ffffff14;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  transition: background 0.15s;
+}
+.motion-panel .events b[data-phase='Fixation'] {
+  background: #2f8f6d66;
+}
+.motion-panel .events b[data-phase='Saccade'] {
+  background: #c2453d88;
+}
+.motion-panel .events b[data-phase='Pursuit'] {
+  background: #3c7fc288;
+}
+.motion-panel .events b[data-phase='Blink'],
+.motion-panel .events b[data-phase='Eyes closed'] {
+  background: #b07a2a88;
+}
+.motion-panel .events span {
+  color: #fff;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+  font-weight: 550;
+  min-height: 1.2em;
+}
+.motion-panel .events small {
+  color: #b9c8cf;
+  font-size: 10.5px;
+}
 @media (max-width: 380px) {
   .modes {
     display: grid;

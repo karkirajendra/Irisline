@@ -6,20 +6,25 @@ export const contours = [
 ]
 function eye(p: Point[], ids: number[], iris: number) {
   const [a, b] = [p[ids[0]], p[ids[8]]],
-    i = p[iris],
+    landmark = p[iris],
     w = distance(a, b)
   const u = (b.x - a.x) / w,
     v = (b.y - a.y) / w
   const vertical = (q: Point, r: Point) => ((q.y - r.y) * u - (q.x - r.x) * v) / w
   const lids = [3, 4, 5].map((k) => [p[ids[k]], p[ids[16 - k]]])
   const ear = lids.reduce((s, [lo, hi]) => s + vertical(lo, hi) / 3, 0)
-  const y = lids.reduce((s, [lo, hi]) => s + vertical(i, mid(lo, hi)) / 3, 0)
   const [r, t, l, d] = p.slice(iris + 1, iris + 5)
   const rx = distance(l, r) / 2,
     ry = distance(t, d) / 2
   const radius = (rx + ry) / 2
   const axis = Math.atan2(r.y - l.y, r.x - l.x)
-  const ringError = Math.max(distance(mid(r, l), i), distance(mid(t, d), i)) / radius
+  const ringError = Math.max(distance(mid(r, l), landmark), distance(mid(t, d), landmark)) / radius
+  // The center landmark and the rim are regressed separately. Averaging the
+  // center with both rim midpoints reduces per-frame jitter without lag. A
+  // distorted ring keeps the raw landmark so a bad rim cannot move the origin.
+  const rim = mid(mid(r, l), mid(t, d))
+  const i = ringError <= 0.25 ? mid(landmark, rim) : landmark
+  const y = lids.reduce((s, [lo, hi]) => s + vertical(i, mid(lo, hi)) / 3, 0)
   return {
     i,
     w,
@@ -121,6 +126,8 @@ export function measure(face: Face, W: number, H: number) {
     p,
     head,
     blink,
+    // Per-eye closure scores, ordered like eyes: subject's right, then left.
+    blinks: signals.map((s) => s.blink),
     quality,
     problem,
     light,

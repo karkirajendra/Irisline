@@ -133,3 +133,49 @@ test('a missed distance crop immediately searches a wider area on the current fr
   assert.equal(result.faces[0].cropSide, 512)
   assert.equal(result.ms, 2)
 })
+
+test('every mode follows a small face in a native crop and Lite skips the empty-frame sweep', async () => {
+  const frame = { width: 1280, height: 720 }
+  const small = { width: 480, height: 270 }
+  const tile = { getContext: () => ({ drawImage() {} }) }
+  const saved = globalThis.document
+  const make = () => {
+    try {
+      globalThis.document = { createElement: () => tile }
+      return new RangeSearch()
+    } finally {
+      if (saved === undefined) delete globalThis.document
+      else globalThis.document = saved
+    }
+  }
+  // A distant face: 12% of the frame width, so its eyes shrink below the gate at 480 px.
+  const face = {
+    p: Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5 })),
+    m: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+  }
+  face.p[234].x = 0.44
+  face.p[454].x = 0.56
+  const seen = []
+  const run = async (image) => {
+    seen.push(image.width)
+    return { faces: [structuredClone(face)], ms: 1 }
+  }
+  const search = make()
+  const first = await search.detect(frame, small, run, false, false, false)
+  assert.equal(first.faces[0].sampleScale, 1, 'the crop keeps native pixels')
+  seen.length = 0
+  await search.detect(frame, small, run, false, false, false)
+  assert.equal(seen.length, 1, 'a locked face costs one inference')
+  assert.notEqual(seen[0], small.width)
+
+  for (const [sweep, extra] of [
+    [true, 1],
+    [false, 0],
+  ]) {
+    const empty = make()
+    const counts = []
+    const none = async (image) => (counts.push(image.width), { faces: [], ms: 1 })
+    await empty.detect(frame, small, none, false, false, false, undefined, () => false, undefined, sweep)
+    assert.equal(counts.length, 1 + extra)
+  }
+})

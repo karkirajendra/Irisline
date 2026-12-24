@@ -41,6 +41,15 @@ Choose **Display mode → Motion** on the camera, or **Tracking settings → Mot
 | Head turn | Turn your head left and right or nod. The indicator measures how your face turns relative to the camera. |
 | In frame | Move sideways without turning. This tracks your face moving across the image. Moving the camera can have the same effect. |
 
+Below the indicators, the event row classifies the current eye movement and shows the latest event:
+
+- **Fixation** with its duration, **Saccade** with its size and direction, and **Pursuit** for a slow, steady sweep, such as following a moving finger.
+- **Blink**, **Eyes closed** for a closure longer than half a second, and **Right wink** or **Left wink**, which name the person's own eye.
+- **Nod** and **Shake** for repeated head movement.
+- A blink count, a per-minute rate after 10 seconds, and a saccade count.
+
+Webcam thresholds are much coarser than a laboratory eye tracker. Saccades smaller than about 3° and a one-eye wink in a side view are not reported. The row stays visible during a blink. **Debug** shows the same information as text.
+
 A dash means there is too little recent data to compare. When you hold a side glance, the movement indicator will settle while the gaze lines can continue pointing to the side.
 
 - Move your eyes left and right, then turn your head. Changes supported by the irises or head pose can update the lines on the current frame. Looking at the same point while turning your head can naturally produce little change in gaze direction.
@@ -82,7 +91,7 @@ The screen model uses regularized regression. Successful fits and a reference he
 
 ## Android and Samsung Galaxy M32
 
-Use Chrome. Choose **Distance** for small or distant faces. For close-up use on slower phones, try **Lite** with scene and WebGL acceleration off. Lite caps inference at 576 pixels on the long side and skips the Intel network. Auto adjusts between 480 and 1280. Quality caps at 1280. The WebGL switch tries the MediaPipe GPU delegate and falls back to CPU. MediaPipe's JS runtime still needs browser graphics support. The paired laptop option can avoid local model execution.
+Use Chrome. Choose **Distance** for small or distant faces. For close-up use on slower phones, try **Lite** with scene and WebGL acceleration off. Lite caps inference at 576 pixels on the long side and skips the Intel network. Auto adjusts between 480 and 1280. Quality caps at 1280. Every mode follows a smaller face with a full-resolution crop, so the eyes keep their camera pixels when the frame is downscaled. Outside Lite, the app also sweeps full-resolution sections of the frame when it cannot find a face. The WebGL switch tries the MediaPipe GPU delegate and falls back to CPU. MediaPipe's JS runtime still needs browser graphics support. The paired laptop option can avoid local model execution.
 
 **Reconnect by USB.** With the server running and one authorized Android phone connected, run `bash scripts/phone.sh` in the project directory. It checks the server, sets up forwarding and opens the site. Run it again after unplugging or switching phones. The script uses the local ADB installation or the system's Android platform tools. The release ZIP excludes ADB.
 

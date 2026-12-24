@@ -29,6 +29,10 @@ export class Engine {
       }
     if (!this.face) this.face = await create('CPU')
     this.ctx = canvas(60, 60).getContext('2d', { willReadFrequently: true })
+    // Distant or high-resolution eyes are downscaled by large factors. Filtered
+    // resampling avoids aliasing the iris edge in the network's 60 px patch.
+    this.ctx.imageSmoothingEnabled = true
+    this.ctx.imageSmoothingQuality = 'high'
     let warning = ''
     if (!lite) {
       try {

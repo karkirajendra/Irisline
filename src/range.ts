@@ -77,7 +77,9 @@ export class RangeSearch {
     paused: boolean,
     anchor?: Point,
     stale = () => false,
-    predicted?: Point
+    predicted?: Point,
+    // Sweep native-resolution tiles for a face too small for the full frame.
+    sweep = true
   ) {
     const { width: w, height: h } = frame
     if (this.size !== w + 'x' + h) {
@@ -141,7 +143,7 @@ export class RangeSearch {
     if (!near.length && found && faceWidth(found, w, h) < Math.min(w, h) * 0.48 && !stale()) {
       near = await scan(follow(found, w, h))
     }
-    if (!near.length && !found && this.grid.length > 1) {
+    if (sweep && !near.length && !found && this.grid.length > 1) {
       // Bound live work. A paused clip has no future camera frames to complete the sweep.
       const count = paused ? this.grid.length : 1
       for (let i = 0; i < count && !near.length && !stale(); i++) {

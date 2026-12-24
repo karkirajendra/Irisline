@@ -1,4 +1,5 @@
 import { direction, type Movement } from './motion.ts'
+import { describe, type EyeEvents } from './events.ts'
 
 const fields = [
   ['eyes', 'Eyes', 0.045],
@@ -6,7 +7,15 @@ const fields = [
   ['travel', 'In frame', 0.06],
 ] as const
 
-export function MotionPanel({ reading, mirror }: { reading?: Movement; mirror: boolean }) {
+export function MotionPanel({
+  reading,
+  events,
+  mirror,
+}: {
+  reading?: Movement
+  events?: EyeEvents
+  mirror: boolean
+}) {
   return (
     <aside className="motion-panel" aria-label="Movement">
       {fields.map(([key, title, threshold]) => {
@@ -35,6 +44,21 @@ export function MotionPanel({ reading, mirror }: { reading?: Movement; mirror: b
           </div>
         )
       })}
+      {events && (
+        <p className="events" aria-live="polite">
+          <b data-phase={events.phase}>
+            {events.phase === 'Fixation'
+              ? 'Fixation ' + (events.fixation / 1000).toFixed(1) + ' s'
+              : events.phase}
+          </b>
+          <span>{events.last ? describe(events.last, mirror) : ' '}</span>
+          <small>
+            Blinks {events.blinks}
+            {events.rate !== undefined && ' · ' + Math.round(events.rate) + '/min'}
+            {' · '}Saccades {events.saccades}
+          </small>
+        </p>
+      )}
     </aside>
   )
 }
