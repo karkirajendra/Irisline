@@ -11,6 +11,8 @@ npm run build
 npx playwright install chromium
 .venv/bin/python tests/fixture.py
 node tests/distance.mjs
+node tests/travel.mjs
+node tests/pointers.mjs
 PYTHON="$PWD/.venv/bin/python" npm run smoke
 WEBM=1 PYTHON="$PWD/.venv/bin/python" npm run smoke
 node tests/benchmark.mjs
@@ -19,6 +21,8 @@ node tests/benchmark.mjs
 The fixture script downloads the [MediaPipe test portrait](https://storage.googleapis.com/mediapipe-assets/portrait.jpg), checks its digest and creates a silent 12 FPS WebM plus a 24 FPS Y4M camera input in /tmp. The test clip is a sequence of still images with transitions to blank, low exposure and two copies of the portrait. It contains no embedded tracking coordinates. The browser test feeds those images through the real model pipeline, checks decoded MP4 or WebM timestamps, verifies downloaded dimensions and optionally runs an independent OpenCV check of the red pixels. Chromium uses a file-backed camera for this test. It is not a physical camera test.
 
 To repeat against the optional laptop, run the HTTPS server and set URL to its HTTPS origin and TEST_TOKEN to its current pairing code in the smoke test environment. Use an isolated test server only. The Playwright test context allows test certificates in this mode. The app itself has no certificate bypass.
+
+The travel fixture moves the same fixed portrait across a 1280 × 720 frame, reverses direction, then shows eight blank frames. The browser test uses a mirrored file-backed camera. It checks travel in both directions, a steady head during translation, cleared indicators on loss, reacquisition, and portrait and landscape layouts. This isolates translation from the real eye and head movement sample below.
 
 ## Motion regression
 
@@ -32,11 +36,17 @@ node --experimental-strip-types tests/motion.mjs /tmp/iris-glances
 
 The extractor checks the file digest and takes every third frame from the 30 FPS video. The browser test runs the production worker in Chromium with 100 ms between input timestamps, then passes its results to the TypeScript tracker. This tests movement at a 10 FPS sampling interval. It does not measure real-time throughput.
 
-On this clip the previous tracker returned a direction on 259 of 281 inputs. The new movement checks recovered 11 rejected changes when replaying the same measurements. Independent per-frame landmark detection brought coverage to 279 of 281. Frames 132 and 135 had nearly closed eyes and were suppressed. The test checks the horizontal sign of seven glances, including a downward side glance at frame 291, and tracking through turns to either side. One-eye fallback at larger angles was tested with numerical inputs. These counts measure availability on one recording. They do not establish gaze accuracy or performance on a phone.
+On this clip the previous tracker returned a direction on 259 of 281 inputs. The new movement checks recovered 11 rejected changes when replaying the same measurements. Independent per-frame landmark detection brought coverage to 279 of 281. Frames 132 and 135 had nearly closed eyes and were suppressed. The test checks the horizontal sign of seven glances, including a downward side glance at frame 291, and tracking through turns to either side. The Motion checks also compare iris and head direction separately on four sampled frames. One-eye fallback at larger angles was tested with numerical inputs. These counts measure availability on one recording. They do not establish gaze accuracy or performance on a phone.
+
+## Pointer stability
+
+The pointer browser test changes tip styles, size and response on the same paused portrait. It compares rendered red pixels, then checks mirrored 9:16 Fit output. Unit tests cover screen convergence with known input coordinates.
+
+On the recorded motion sample, 176 consecutive pairs had two usable readings, no confirmed fast movement on either frame, less than 0.02 horizontal and 0.015 vertical change in normalized iris displacement, and a current raw projection magnitude above 0.1. Median absolute change in projected direction between these frames was 1.38° before the pointer update, 1.11° with Balanced and 0.94° with Steady. All 30 corroborated steps over 0.18 in projected displacement reached the current raw direction on that sample in Balanced. This measures the filter response on one recording. It includes natural movement and provides no ground truth for screen accuracy.
 
 ## Results obtained during this build
 
-- TypeScript checking, production build and 36 unit tests passed. The distance tests cover crop mapping and coverage, off-axis projection, tilt, camera constraint handling with a test double, minimum eye resolution and iris shape. Tests cover eight directions of eye-only displacement, a rotated head with compensating displacement, Intel depth sign, blinks, weak eye contrast, corrupted iris, face loss/recovery, scene intersection, outlier handling, calibration math, mirroring, 9:16 rendering and inverse tap mapping, subject selection and replay, stable neutral sampling and degenerate calibration rejection. These tests exercise known numerical inputs.
+- TypeScript checking, production build and 47 unit tests passed. Pointer tests check diagonal response, holding still, fast steps, weak directions, letterboxing, convergence, outliers and repeated calibration dots. Movement tests cover a distractor entering the previous location, a missing frame, ambiguous selection, mirroring, suppression of false head turns and separation of the three movement indicators. The distance tests cover crop mapping and coverage, off-axis projection, tilt, camera constraint handling with a test double, minimum eye resolution and iris shape. Tests cover eight directions of eye-only displacement, a rotated head with compensating displacement, Intel depth sign, blinks, weak eye contrast, corrupted iris, face loss/recovery, scene intersection, outlier handling, calibration math, mirroring, 9:16 rendering and inverse tap mapping, subject selection and replay, stable neutral sampling and degenerate calibration rejection. These tests exercise known numerical inputs.
 - The distance test uses an additional 1920 × 1080 WebM from the fixture script. It places a 290 × 290 resized portrait at the center and off to the upper right, then reduces it to 160 × 160 and ends with a blank frame. Auto missed the centered face. Distance detected eyes at both positions with the narrower eye measuring 18 and 19 pixels respectively. At 10 pixels the app requested a closer view and suppressed the rays. The blank frame had no rays. The matching 1080p Y4M camera test detected the off-center portrait in a mirrored preview, exercised a tap and verified that both magnified iris outlines appeared. This measures detection on a resized portrait. It does not establish a distance in meters or validate gaze direction.
 - Headless Chromium, AMD Ryzen 7 5700U, CPU delegate, 540×540 repeated portrait, one worker, five warm-up and 60 measured inferences per configuration. No physical camera, no screen accuracy measurements. Throughput includes image bitmap transfer and result delivery. Inference latency is measured inside the worker.
 

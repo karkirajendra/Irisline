@@ -38,6 +38,16 @@ function cameraBasis(o: Point, w: number, h: number) {
   }
   return { right, down, toward }
 }
+// Report changes in head orientation relative to the local viewing axis.
+// A face aimed at the lens can move off-center without turning away from it.
+export function relativeTurn(m: number[], center: Point, w: number, h: number) {
+  const { right, down, toward } = cameraBasis(center, w, h)
+  const dot = (v: Vector) => m[8] * v.x - m[9] * v.y + m[10] * v.z
+  const x = dot(right),
+    y = dot(down),
+    z = dot(toward)
+  return { x: Math.atan2(x, z), y: Math.atan2(y, Math.hypot(x, z)) }
+}
 // A crop has a different principal point. Express its rotation in the original
 // camera basis so a straight look toward the lens stays straight off center.
 export function restoreRotation(

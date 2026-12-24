@@ -38,7 +38,7 @@ function strokes(mirror, vertical, ray, screen, single) {
     track,
     [],
     mirror,
-    { ...defaults, format: vertical ? 'Crop' : 'Original' },
+    { ...defaults, pointer: 'Lines', format: vertical ? 'Crop' : 'Original' },
     screen
   )
   return { lines, width: canvas.width, height: canvas.height }

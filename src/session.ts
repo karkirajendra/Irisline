@@ -1,3 +1,5 @@
+import { hasDirection } from './pointers.ts'
+import type { Movement } from './motion.ts'
 import { RangeSearch } from './range.ts'
 import { lensInfo, quantize, type LensInfo } from './lens.ts'
 import { Camera } from './camera.ts'
@@ -24,9 +26,11 @@ export const idle = {
   fps: 0,
   ms: 0,
   debug: '',
+  movement: undefined as Movement | undefined,
   target: '',
   cal: '',
   dot: undefined as Point | undefined,
+  marginTip: undefined as Point | undefined,
   paused: false,
   time: 0,
   duration: 0,
@@ -150,7 +154,7 @@ export class Session {
     this.manualSubject = true
     this.neutral = new Neutral()
     this.filter = new Stabilizer()
-    this.message('Face selected · tracking by position')
+    this.message('Face selected · following movement')
     this.holdUntil = performance.now() + 1600
     this.revision++
     this.dirty = true
@@ -183,6 +187,7 @@ export class Session {
   generation = 0
   key = ''
   filter = new Stabilizer()
+  private directionActive = false
   last = -1
   sceneTime = -Infinity
   boxes: Box[] = []
@@ -214,6 +219,7 @@ export class Session {
     this.patch({ notice })
   }
   reset() {
+    this.directionActive = false
     this.tracker.reset()
     this.range = new RangeSearch()
     this.selection.active = -1
@@ -432,11 +438,19 @@ export class Session {
       this.filter = new Stabilizer()
       return
     }
-    const p = this.filter.update(predict(this.profile.model, f), now, 0.66, t.moving)
+    const p = this.filter.update(
+      predict(this.profile.model, f),
+      now,
+      0.66,
+      t.moving,
+      this.opt.response,
+      t.q.quality
+    )
     if (!p) return
     const rect = this.canvas.getBoundingClientRect()
     if (!rect.width || !rect.height) return
     return {
+      viewport: p,
       x: (p.x * innerWidth - rect.left) / rect.width,
       y: (p.y * innerHeight - rect.top) / rect.height,
     }
@@ -492,6 +506,7 @@ export class Session {
       this.tracker.reset(cue.anchor)
       if (cue.anchor) this.range.aim(cue.anchor)
     }
+    const search = this.tracker.search(time, frame.width, frame.height)
     const data = this.distant
       ? await this.range.detect(
           frame,
@@ -500,8 +515,9 @@ export class Session {
           scene,
           this.opt.scene || this.opt.multi,
           this.camera.video.paused && !this.state.exporting,
-          this.tracker.last,
-          () => id !== this.generation || revision !== this.revision
+          search.anchor,
+          () => id !== this.generation || revision !== this.revision,
+          search.center
         )
       : await this.detector.run(small, scene)
     if (id !== this.generation || revision !== this.revision) return
@@ -514,7 +530,7 @@ export class Session {
     // All positions are normalized to the source. Keep resolution tests in detector pixels.
     this.faces = data.faces
     if (!this.distant) for (const face of data.faces) face.sampleScale = small.width / frame.width
-    const t = this.tracker.track(data.faces, frame.width, frame.height, time)
+    const t = this.tracker.track(data.faces, frame.width, frame.height, time, this.opt.response)
     if (t?.changed || (!t && now - this.lastFace > 750 && this.neutral.offset)) {
       this.neutral = new Neutral()
       this.filter = new Stabilizer()
@@ -538,7 +554,18 @@ export class Session {
       dark = light / n < 29
     }
     const sceneData = this.opt.scene && t ? infer(t, this.boxes, frame.width, frame.height) : undefined
-    draw(this.canvas, frame, t, sceneData?.all || [], this.mirror, this.opt, screen)
+    this.directionActive =
+      !screen && !!t && hasDirection(t.ray, t.q.quality, this.directionActive && !t.changed && !cue)
+    const tipInVideo = draw(
+      this.canvas,
+      frame,
+      t,
+      sceneData?.all || [],
+      this.mirror,
+      this.opt,
+      screen,
+      this.directionActive
+    )
     if (
       this.eyePreview &&
       this.opt.view === 'Eyes' &&
@@ -615,9 +642,11 @@ export class Session {
       time: seconds,
       frame: index,
       debug,
+      movement: t?.movement,
       faces: this.faces.length,
       detail,
-      guidance,
+      guidance:
+        t?.ray && !screen && !this.directionActive && !c ? 'Near center · direction unclear' : guidance,
       selected: this.tracker.pinned,
       centered: !!this.neutral.offset,
       centering: this.neutral.started !== undefined,
@@ -650,6 +679,15 @@ export class Session {
                       ? 'Eyes detected · low light'
                       : 'Eyes detected'),
       dot: c?.dot,
+      marginTip:
+        screen &&
+        !tipInVideo &&
+        screen.viewport.x >= 0 &&
+        screen.viewport.x <= 1 &&
+        screen.viewport.y >= 0 &&
+        screen.viewport.y <= 1
+          ? screen.viewport
+          : undefined,
       cal: this.neutral.offset
         ? 'Relative to neutral'
         : selfie &&

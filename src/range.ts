@@ -76,7 +76,8 @@ export class RangeSearch {
     multi: boolean,
     paused: boolean,
     anchor?: Point,
-    stale = () => false
+    stale = () => false,
+    predicted?: Point
   ) {
     const { width: w, height: h } = frame
     if (this.size !== w + 'x' + h) {
@@ -114,11 +115,19 @@ export class RangeSearch {
           : faceWidth(b, w, h) - faceWidth(a, w, h)
       )[0]
     let near: Face[] = []
-    const first = hint ? windowAt(hint, w, h, 444) : this.lock
+    let first = hint ? windowAt(hint, w, h, 444) : this.lock
+    if (!hint && first && predicted) {
+      const next = windowAt(predicted, w, h, first.side)
+      if (Math.hypot(next.x - first.x, next.y - first.y) > first.side * 0.07) first = next
+    }
     if (first) near = await scan(first)
     if (first && !hint && !near.length && !stale()) {
       // A fast movement may leave the tracking crop between processed frames.
-      const center = { x: (first.x + first.side / 2) / w, y: (first.y + first.side / 2) / h }
+      const origin = this.lock ?? first
+      const center = {
+        x: (first.x + origin.x + first.side) / (2 * w),
+        y: (first.y + origin.y + first.side) / (2 * h),
+      }
       const wider = windowAt(center, w, h, Math.min(800, first.side * 1.6))
       if (wider.side > first.side) near = await scan(wider)
     }
@@ -154,7 +163,7 @@ export class RangeSearch {
           old.side * 0.1
       )
         this.lock = box
-    } else this.lock = undefined
+    } else if (found || chosen || !predicted) this.lock = undefined
     const faces = multi
       ? [
           ...near,

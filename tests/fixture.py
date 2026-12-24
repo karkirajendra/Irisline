@@ -45,3 +45,14 @@ for x,y,side in [(960,540,290),(1490,330,290),(960,540,160),(960,540,0)]:
     for _ in range(10):
         out.write(image)
 out.release()
+
+# Move a fixed portrait horizontally. The camera preview mirrors the input,
+# so source motion to the right should be reported as leftward in the preview.
+with (folder/'iris-travel.y4m').open('wb') as stream:
+    stream.write(b'YUV4MPEG2 W1280 H720 F10:1 Ip A1:1 C420jpeg\n')
+    patch = cv2.resize(img[20:560,140:680], (320,320), interpolation=cv2.INTER_AREA)
+    for x in [*range(220,1061,40),*range(1020,219,-40),*[None]*8]:
+        image = np.full((720,1280,3),105,np.uint8)
+        if x is not None:
+            image[200:520,x-160:x+160]=patch
+        stream.write(b'FRAME\n'+cv2.cvtColor(image,cv2.COLOR_BGR2YUV_I420).tobytes())

@@ -16,8 +16,11 @@ export type Face = {
 export type Result = { faces: Face[]; regions?: Box[]; poses?: Joint[][]; ms: number }
 export type Mode = 'user' | 'environment' | 'video'
 export type Options = {
-  view: 'Lines' | 'Eyes' | 'Mesh' | 'Angles' | 'Debug'
+  view: 'Lines' | 'Eyes' | 'Motion' | 'Mesh' | 'Angles' | 'Debug'
   color: string
+  pointer: 'Arrows' | 'Rings' | 'Lines'
+  response: 'Balanced' | 'Steady' | 'Quick'
+  tipSize: number
   thickness: number
   glow: boolean
   performance: 'Auto' | 'Lite' | 'Quality' | 'Distance'
@@ -32,6 +35,9 @@ export type Options = {
 export const defaults: Options = {
   view: 'Lines',
   color: '#ff151f',
+  pointer: 'Arrows',
+  response: 'Balanced',
+  tipSize: 1,
   thickness: 1.6,
   glow: false,
   performance: 'Auto',

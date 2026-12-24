@@ -3,6 +3,7 @@ import { preview } from 'vite'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { Tracker } from '../src/gaze.ts'
+import { direction } from '../src/motion.ts'
 
 const server = await preview({ preview: { port: 5224, strictPort: true, host: '127.0.0.1' } })
 const browser = await chromium.launch({
@@ -61,6 +62,17 @@ try {
     [486, 1],
   ]) {
     assert.ok(at(i)?.q.head.yaw * sign > 0.24 && at(i).ray, 'Head turn at ' + i)
+  }
+  for (const [i, eyes, head] of [
+    [51, 'Right', 'Steady'],
+    [75, 'Left', 'Steady'],
+    [414, 'Steady', 'Left'],
+    [477, 'Steady', 'Right'],
+  ]) {
+    const m = at(i).movement
+    assert.equal(direction(m.eyes, 0.045, false).label, eyes)
+    assert.equal(direction(m.turn, 0.065, false).label, head)
+    assert.equal(direction(m.travel, 0.06, false).label, 'Steady')
   }
   assert.ok(!at(132)?.ray && !at(135)?.ray, 'Near-closed eye suppression')
   assert.ok(at(141)?.ray, 'Reacquired after opening eyes')

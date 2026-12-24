@@ -31,6 +31,21 @@ function median(a: number[]) {
 function center(samples: number[][]) {
   return samples[0].map((_, i) => median(samples.map((s) => s[i])))
 }
+// A fast glance or a head shift during a dot must not redefine the target.
+// Use the same acceptance rule on training and held-out dots.
+export function stableTarget(samples: number[][]) {
+  if (samples.length < 6) return
+  const ref = center(samples)
+  const good = samples.filter(
+    (f) =>
+      f.every(Number.isFinite) &&
+      Math.hypot(f[0] - ref[0], f[1] - ref[1]) <= 0.085 &&
+      Math.hypot(f[2] - ref[2], f[3] - ref[3]) <= 0.055 &&
+      Math.hypot(f[6] - ref[6], f[7] - ref[7]) <= 0.09
+  )
+  if (good.length < 6 || good.length < 0.7 * samples.length) return
+  return center(good)
+}
 function dot(a: number[], b: number[]) {
   return a.reduce((s, v, i) => s + v * b[i], 0)
 }
@@ -115,6 +130,7 @@ export class Calibration {
   points: number[][]
   rows: Row[] = []
   samples: number[][] = []
+  retry = false
   since = 0
   started = 0
   constructor(count: 5 | 9, w: number, h: number) {
@@ -129,7 +145,11 @@ export class Calibration {
   }
   get hint() {
     return (
-      (this.rows.length < this.count ? 'Look at the dot' : 'Validation') +
+      (this.retry
+        ? 'Hold your gaze steady'
+        : this.rows.length < this.count
+          ? 'Look at the dot'
+          : 'Validation') +
       ' · ' +
       (this.rows.length + 1) +
       ' / ' +
@@ -148,7 +168,14 @@ export class Calibration {
     if (now - this.since < 700) return
     this.samples.push(features(t))
     if (now - this.since < 1450 || this.samples.length < 6) return
-    const f = center(this.samples)
+    const f = stableTarget(this.samples)
+    if (!f) {
+      this.retry = true
+      this.samples = []
+      this.since = now
+      return
+    }
+    this.retry = false
     if (this.rows.length && moved(this.rows[0].f, f)) throw Error('Head moved · retry calibration')
     this.rows.push({ ...this.dot, f })
     this.since = this.started = now
@@ -170,8 +197,9 @@ export function loadProfile(key: string): Profile | undefined {
       p &&
       p.reference?.length === 11 &&
       p.model?.wx?.length === 12 &&
+      p.model?.wy?.length === 12 &&
       Number.isFinite(p.error) &&
-      Number.isFinite(predict(p.model, p.reference).x)
+      Number.isFinite(predict(p.model, p.reference).x + predict(p.model, p.reference).y)
     )
       return p
   } catch {}

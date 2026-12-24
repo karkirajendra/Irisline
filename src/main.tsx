@@ -1,3 +1,4 @@
+import { MotionPanel } from './MotionPanel.tsx'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -195,6 +196,18 @@ function App() {
         height={112}
         hidden={opt.view !== 'Eyes' || !state.tracked || !!state.dot || busy || !state.ready}
       />
+      {state.marginTip && state.tracked && !state.dot && !busy && opt.pointer !== 'Lines' && (
+        <div
+          className="margin-tip"
+          aria-label="Estimated screen point"
+          style={{
+            left: state.marginTip.x * 100 + 'vw',
+            top: state.marginTip.y * 100 + 'dvh',
+            color: opt.color,
+            transform: 'translate(-50%,-50%) scale(' + opt.tipSize + ')',
+          }}
+        />
+      )}
       {!state.dot && (
         <header>
           {!live ? (
@@ -287,7 +300,12 @@ function App() {
       )}
       {live && !state.dot && (
         <>
-          {!video && state.ready && (distant || opt.view === 'Eyes') && <Level />}
+          {!video && state.ready && opt.view !== 'Motion' && (distant || opt.view === 'Eyes') && (
+            <Level />
+          )}
+          {opt.view === 'Motion' && state.tracked && !busy && (
+            <MotionPanel reading={state.movement} mirror={s().mirror} />
+          )}
           {state.debug && <pre>{state.debug}</pre>}
           <section>
             <div className="status" role="status">
@@ -525,7 +543,7 @@ function App() {
             ) : (
               <>
                 <div className="modes">
-                  {(['Lines', 'Eyes', 'Mesh', 'Angles', 'Debug'] as const).map((v) => (
+                  {(['Lines', 'Eyes', 'Motion', 'Mesh', 'Angles', 'Debug'] as const).map((v) => (
                     <button
                       aria-pressed={opt.view === v}
                       key={v}
@@ -538,6 +556,57 @@ function App() {
                     </button>
                   ))}
                 </div>
+                {opt.view === 'Motion' && (
+                  <p>
+                    Arrows show recent changes in iris position, head angle and face position in the
+                    preview. A dot means steady. The indicators stay out of recordings.
+                  </p>
+                )}
+                <label>
+                  Pointer tips
+                  <select
+                    value={opt.pointer}
+                    onChange={(e) => change('pointer', e.target.value as Options['pointer'])}
+                  >
+                    <option value="Arrows">Arrows</option>
+                    <option value="Rings">Rings</option>
+                    <option value="Lines">Lines only</option>
+                  </select>
+                </label>
+                {opt.pointer !== 'Lines' && (
+                  <label>
+                    Tip size · {Math.round(opt.tipSize * 100)}%
+                    <input
+                      type="range"
+                      min="0.7"
+                      max="2"
+                      step="0.1"
+                      value={opt.tipSize}
+                      onChange={(e) => change('tipSize', +e.target.value)}
+                    />
+                  </label>
+                )}
+                <label>
+                  Pointer response
+                  <select
+                    value={opt.response}
+                    onChange={(e) => change('response', e.target.value as Options['response'])}
+                  >
+                    <option>Balanced</option>
+                    <option>Steady</option>
+                    <option>Quick</option>
+                  </select>
+                </label>
+                <p>
+                  {opt.response === 'Steady'
+                    ? 'More smoothing for a steady look.'
+                    : opt.response === 'Quick'
+                      ? 'Less smoothing for quick glances.'
+                      : 'Smooth small movements and follow quick glances.'}{' '}
+                  {!video &&
+                    opt.pointer !== 'Lines' &&
+                    'Calibrate the front camera to see a single screen point.'}
+                </p>
                 <label>
                   Line color
                   <input

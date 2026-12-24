@@ -266,3 +266,84 @@ test('a hidden eye straight ahead and a full profile both suppress the overlay',
   assert.equal(new Tracker().track([f], 640, 640, 0).ray, undefined)
   assert.equal(new Tracker().track([sample(0, 0, 1.35)], 640, 640, 0).ray, undefined)
 })
+
+import { direction } from '../src/motion.ts'
+
+function atX(x, scale = 1, dx = 0, yaw = 0) {
+  const face = sample(dx, 0, yaw)
+  for (const p of face.p) {
+    p.x = x + (p.x - 0.5) * scale
+    p.y = 0.5 + (p.y - 0.5) * scale
+  }
+  return face
+}
+
+test('moving subject remains selected when a different face enters its old position', () => {
+  const t = new Tracker()
+  t.reset({ x: 0.2, y: 0.5 })
+  for (const [i, x] of [0.2, 0.29, 0.38, 0.47].entries())
+    assert.ok(t.track([atX(x)], 800, 600, i * 100)?.ray)
+  const projected = t.search(400, 800, 600)
+  assert.ok(projected.center.x > 0.54)
+  const next = t.track([atX(0.47), atX(0.56)], 800, 600, 400)
+  assert.equal(next.q.nx, 0.56)
+  assert.equal(next.changed, false)
+  assert.equal(next.q.eyes[0].i.x, atX(0.56).p[468].x * 800)
+  assert.ok(next.movement.travel.x > 0.25)
+  assert.equal(t.track([atX(0.65, 0.4)], 800, 600, 500), undefined)
+})
+test('motion can direct a search after a short miss but never supplies a missing ray', () => {
+  const t = new Tracker()
+  t.reset({ x: 0.2, y: 0.5 })
+  for (const [i, x] of [0.2, 0.29, 0.38].entries()) t.track([atX(x)], 800, 600, i * 100)
+  assert.equal(t.track([], 800, 600, 300), undefined)
+  assert.ok(t.search(400, 800, 600).center.x > 0.51)
+  const hit = t.track([atX(0.56)], 800, 600, 400)
+  assert.ok(hit?.ray)
+  assert.equal(hit.movement, undefined)
+  assert.equal(t.search(800, 800, 600).center, undefined)
+  assert.equal(t.track([atX(0.82)], 800, 600, 800), undefined)
+  t.reset()
+  assert.deepEqual(t.search(900, 800, 600), { anchor: undefined })
+})
+test('iris motion, head turn and movement through the frame are separate measurements', () => {
+  for (const [face, key] of [
+    [atX(0.5, 1, 0.012), 'eyes'],
+    [atX(0.5, 1, 0, 0.23), 'turn'],
+    [atX(0.57, 1, 0, -Math.atan(0.07 / 0.866)), 'travel'],
+  ]) {
+    const t = new Tracker()
+    assert.equal(t.track([atX(0.5)], 800, 600, 0).movement, undefined)
+    const sample = t.track([face], 800, 600, 120)
+    for (const [name, v] of Object.entries(sample.movement)) {
+      assert.equal(direction(v, 0.04, false).label, key === name ? 'Right' : 'Steady')
+      assert.equal(direction(v, 0.04, true).label, key === name ? 'Left' : 'Steady')
+    }
+    assert.equal(
+      t.track([{ ...face, shapes: { eyeBlinkRight: 0.96 } }], 800, 600, 200).movement,
+      undefined
+    )
+    assert.equal(t.track([face], 800, 600, 300).movement, undefined)
+    assert.equal(t.track([face], 800, 600, 20).movement, undefined)
+  }
+  assert.equal(direction({ x: 1, y: -1 }, 0.1, true).label, 'Up left')
+})
+test('a selected subject with two equally plausible matches waits for an unambiguous frame', () => {
+  const t = new Tracker()
+  t.reset({ x: 0.5, y: 0.5 })
+  assert.ok(t.track([atX(0.5)], 800, 600, 0).ray)
+  assert.equal(t.track([atX(0.44), atX(0.56)], 800, 600, 100), undefined)
+  assert.ok(t.track([atX(0.51)], 800, 600, 200).ray)
+})
+
+test('a moving crop requires the nose to corroborate a simultaneous head turn', () => {
+  for (const turn of [false, true]) {
+    const t = new Tracker()
+    t.track([atX(0.4)], 800, 600, 0)
+    const face = atX(0.5, 1, 0, 0.22)
+    if (turn) face.p[1].x += 0.045
+    const m = t.track([face], 800, 600, 150).movement
+    assert.equal(direction(m.turn, 0.065, false).label, turn ? 'Right' : 'Steady')
+    assert.equal(direction(m.travel, 0.06, false).label, 'Right')
+  }
+})

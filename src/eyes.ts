@@ -1,5 +1,5 @@
 import { distance, mid, clamp, type Face, type Point } from './types.ts'
-import { pose } from './pose.ts'
+import { pose, relativeTurn } from './pose.ts'
 export const contours = [
   [33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246],
   [362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398],
@@ -110,6 +110,7 @@ export function measure(face: Face, W: number, H: number) {
         Math.min(a.w, b.w) / Math.max(a.w, b.w) < 0.52)
   )
     problem = 'Low confidence · show both eyes'
+  const center = single === undefined ? mid(a.i, b.i) : eyes[single].i
   return {
     eyes,
     single,
@@ -128,7 +129,8 @@ export function measure(face: Face, W: number, H: number) {
     by,
     x: single === undefined ? (a.x + b.x) / 2 : eyes[single].x,
     y: single === undefined ? (a.y + b.y) / 2 : eyes[single].y,
-    center: single === undefined ? mid(a.i, b.i) : eyes[single].i,
+    center,
+    relativeTurn: relativeTurn(m, center, W, H),
     size: (a.w + b.w) / 2 / W,
     nx: p[1].x / W,
     ny: p[1].y / H,

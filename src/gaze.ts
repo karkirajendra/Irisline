@@ -1,6 +1,7 @@
+import { FaceMotion, MovementHistory, position } from './motion.ts'
 import { measure, type Measurement } from './eyes.ts'
 import { project, rotate, unit, fromIntel } from './pose.ts'
-import { distance, type Face, type Point } from './types.ts'
+import { distance, type Face, type Options, type Point } from './types.ts'
 import { Stabilizer } from './smoothing.ts'
 export function estimate(q: Measurement, face: Face, w: number, h: number) {
   // Iris motion relative to both canthi, with the look blendshapes as a second cue.
@@ -39,49 +40,79 @@ export class Tracker {
   last?: Point
   pinned = false
   smooth = new Stabilizer()
+  private path = new FaceMotion()
+  private history = new MovementHistory()
   private previous?: Previous
+  search(time: number, w: number, h: number) {
+    const predicted = this.path.predict(time)
+    if (!this.last || !predicted) return { anchor: this.last }
+    const { center, offset } = predicted
+    return {
+      anchor: { x: this.last.x + offset.x / w, y: this.last.y + offset.y / h },
+      center:
+        Math.hypot(offset.x, offset.y) > predicted.span * 0.04
+          ? { x: center.x / w, y: center.y / h }
+          : undefined,
+    }
+  }
   private clearMotion() {
+    this.history.clear()
     this.previous = undefined
     this.smooth = new Stabilizer()
   }
   reset(anchor?: Point) {
+    this.path.reset()
     this.last = anchor
     this.pinned = !!anchor
     this.clearMotion()
   }
-  track(faces: Face[], w: number, h: number, time: number) {
+  track(faces: Face[], w: number, h: number, time: number, response: Options['response'] = 'Balanced') {
+    const last = this.last
     const all = faces
       .filter((f) => f.p.length >= 478 && f.m.length === 16)
-      .map((face) => ({ face, q: measure(face, w, h) }))
+      .map((face) => {
+        const q = measure(face, w, h)
+        const where = position(q)
+        const d = last ? distance(last, { x: q.nx, y: q.ny }) : Infinity
+        const score =
+          this.path.score(where, time, w, h) ??
+          (d < Math.min(0.16, Math.max(0.055, q.size * 2)) ? d : Infinity)
+        return { face, q, where, score }
+      })
+      .filter(
+        ({ where, q }) =>
+          Number.isFinite(where.center.x + where.center.y + where.span + q.nx + q.ny) && where.span > 0
+      )
     if (!all.length) {
       this.clearMotion()
-      if (!this.pinned) this.last = undefined
+      if (!this.pinned && !this.path.predict(time)) this.last = undefined
       return
     }
-    all.sort((a, b) => b.q.size - a.q.size)
-    const last = this.last
-    const delta = (q: Measurement) => (last ? distance(last, { x: q.nx, y: q.ny }) : Infinity)
-    const near =
-      last &&
-      [...all]
-        .sort((a, b) => delta(a.q) - delta(b.q))
-        .find(({ q }) => delta(q) < Math.min(0.16, Math.max(0.055, q.size * 2)))
-    if (!near) {
+    all.sort((a, b) => a.score - b.score || b.q.size - a.q.size)
+    const near = Number.isFinite(all[0].score)
+    const ambiguous =
+      this.pinned && all.length > 1 && this.path.predict(time) && all[1].score - all[0].score < 0.06
+    if (!near || ambiguous) {
       this.clearMotion()
       if (this.pinned) return
+      this.path.reset()
     }
-    const { face, q } = near || all[0]
+    const { face, q, where } = all[0]
+    this.path.observe(where, time)
     this.last = { x: q.nx, y: q.ny }
     const vector = !q.problem ? estimate(q, face, w, h) : undefined
     const raw = vector && project(q.center, vector, w, h)
     if (!raw || (this.previous && (time - this.previous.time > 350 || time < this.previous.time)))
       this.clearMotion()
     const moving = !!(raw && this.previous && confirmsMotion(this.previous, q, raw))
-    const ray = raw && this.smooth.update(raw, time, 0.46, moving)
+    const ray = raw && this.smooth.update(raw, time, 0.46, moving, response, q.quality)
     if (raw && ray) this.previous = { q, raw, time }
+    if (!ray) this.history.clear()
+    const movement = ray && this.history.observe(q, where, time)
     return {
       q,
       moving,
+      movement,
       changed: !!last && !near,
       others: all.filter((a) => a.q !== q).map((a) => a.q),
       vector,

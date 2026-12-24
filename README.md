@@ -16,13 +16,32 @@ Open [localhost](http://localhost:8000) in Chrome. Use **Start camera** or **Ope
 
 1. Allow camera access and face a soft light. Move close enough to resolve both irises. Try **Eyes** in the display selector. The rings should stay on the irises.
 2. **Front** mirrors the preview and saved pixels together by default. Use **Mirror** in settings to override this on any source. **Flip camera** closes the current stream and opens the other camera. **Rear** and uploaded clips always use observer coordinates. They never load screen calibration. **Stop** closes the source. Leaving the tab stops a live camera.
-3. The sliders button opens settings. Lines, Eyes, Mesh, Angles and Debug are available during tracking. Change color, stroke width, glow and aspect there. Choose performance, acceleration, scene and laptop options before opening the source. The expand button uses the browser fullscreen API if available.
+3. The sliders button opens settings. Lines, Eyes, Motion, Mesh, Angles and Debug are available during tracking. Change the pointer tips, response, color, stroke width, glow and aspect there. Choose performance, acceleration, scene and laptop options before opening the source. The expand button uses the browser fullscreen API if available.
 4. With **Scene targets** enabled, Debug shows boxes around people, other faces, visible upper bodies, approximate hands and detected objects such as phones and laptops. The app follows one primary face and can detect up to three in this mode. The label is a separate inference and cannot move the lines. A weak or missing intersection can be unknown or outside the frame.
 5. Use **Lines** for a clean recording. The red shutter starts and stops recording. Pause and resume with the adjacent button on camera, or playback controls for a clip. The small camera button downloads a PNG. Download the latest recording before creating another or reloading.
+
+### Pointer controls
+
+Open **Tracking settings** or **Display mode** while using the camera. The defaults are **Arrows** and **Balanced**.
+
+- **Pointer tips** offers arrows, rings and plain lines. With no screen calibration, markers point along the measured rays near the picture edge. They do not identify a real-world object. **Tip size** ranges from 70% to 200%. Tips may merge or disappear if they overlap or the ray is very short.
+- **Pointer response** changes how much small movements are smoothed. Use **Steady** if the lines shake during a hold, **Quick** for faster response to small glances or **Balanced** for general use. The line origins follow the current irises in every mode.
+- For one estimated screen point, use the front camera, keep the phone steady and complete **Calibrate → 9 points**. When the fit applies, both lines converge and a single ring marks the predicted point. **Lines only** hides the marker. A point in a screen margin outside the picture appears only in the preview. An off-screen estimate is never snapped to the edge.
+- Aim near the lens and the projection can become too short for a stable direction. Directional lines pause until the signal is clearer. A blink, missing face or unreliable measurement clears the pointer.
 
 ### Moving eyes, head turns and side views
 
 Motion tracking is automatic. Start with **Auto** at normal range. Try **Lite** if the displayed frame rate is low, or **Distance** for small faces. Leave **Scene targets** off while checking rapid movement. Use **Eyes** to check iris positions and **Angles** to check changes in direction.
+
+Choose **Display mode → Motion** on the camera, or **Tracking settings → Motion** on a video. Arrows show what changed recently. A dot means steady. The indicators follow the preview's mirror setting and stay out of recordings.
+
+| Indicator | What to try |
+| --- | --- |
+| Eyes | Hold your head steady and look from side to side. This measures the iris moving within the eye. |
+| Head turn | Turn your head left and right or nod. The indicator measures how your face turns relative to the camera. |
+| In frame | Move sideways without turning. This tracks your face moving across the image. Moving the camera can have the same effect. |
+
+A dash means there is too little recent data to compare. When you hold a side glance, the movement indicator will settle while the gaze lines can continue pointing to the side.
 
 - Move your eyes left and right, then turn your head. Changes supported by the irises or head pose can update the lines on the current frame. Looking at the same point while turning your head can naturally produce little change in gaze direction.
 - During a partial turn, the app may show **Side view · one eye tracked**. The line starts at the visible iris. The other line and close-up return when the second eye is usable again. One-eye direction is less reliable. Screen calibration and neutral sampling need both eyes.
@@ -38,19 +57,19 @@ Motion tracking is automatic. Start with **Auto** at normal range. Try **Lite** 
 5. The app requires at least 14 pixels across each eye used for gaze. Aim for 21 pixels or more and check that the outlines stay centered. Move closer if the eyes look blurry. Zoom may only enlarge the same pixels.
 6. Open **Tracking settings → Camera** to see the actual resolution and reported focus mode. The app requests continuous autofocus where supported. Zoom, manual focus and the switch back to continuous autofocus depend on the camera and browser. Adjust the lens before setting neutral or calibrating.
 
-Distance requests 1920 × 1080 and searches overlapping sections of the frame. This can take several frames and use more power. Leave **Multiple faces** and **Scene targets** off for a single subject. Neither the pixel counts nor the level guide establishes gaze accuracy at a particular distance.
+Distance requests 1920 × 1080 and searches overlapping sections of the frame. As the person moves, it aims the next search in their direction of travel. This can take several frames and use more power. Leave **Multiple faces** and **Scene targets** off for a single subject. Neither the pixel counts nor the level guide establishes gaze accuracy at a particular distance.
 
 ### Select a face and set a neutral direction
 
 - Before opening a source, enable **Multiple faces** to track up to three candidates without running the object or pose models. **Scene targets** also enables this. Tap a detected face to choose which pair of eyes supplies the rays. Taps in black padding are ignored. A tap outside a detected face can direct the search or focus without pinning a subject.
-- The tracker follows the selected nose position. If no nearby match is present, it hides the rays. Tap again after fast movement or a cut. Similar positions and crossing people can cause a switch. No identity recognition runs. Use **Reset face selection** to restore automatic selection and clear the source's selection history.
+- The tracker compares face position, size and recent movement. When a selected face is missing or two matches are too similar, it hides the rays until a clearer match returns. Tap again after fast movement or a cut. Similar positions and crossing people can cause a switch. No identity recognition runs. Use **Reset face selection** to restore automatic selection and clear the source's selection history.
 - For clips, pause and choose a face at the frame where tracking should switch. Later selections replay during playback and full export. Choosing again at an earlier time replaces all later selections. Seeking across a long gap can require reselecting if a face has moved far from its saved position.
 - In a live camera view, open settings, press **Set neutral** and look into the lens. After a settling period the tracker uses the median of eight consecutive stable direction measurements. A blink interrupts sampling. The direction overlay now shows movement relative to that baseline. Angles still report the full 3D estimate. **Clear neutral** restores the original direction. Subject changes, sustained loss and switching cameras clear the offset.
 - Neutral mode and manually selecting a face suspend any saved selfie fit without deleting it. Clear neutral or reset selection to resume. Starting a new screen calibration clears the neutral offset. Use one face for calibration.
 
 ### Screen calibration
 
-Enter fullscreen first if desired. Open **Calibrate**, enter a profile name and choose five or nine points. Look at each dot with a steady head. Four additional dots are reserved for validation. The result is mean Euclidean distance in viewport CSS pixels between each held-out dot and its predicted position from median measurements. It assumes you looked at the dot. No physical eye tracker was used for ground truth. The app rejects a flat response or motion along only one axis before validation. A result above 18% of the viewport diagonal is rejected. This is a rejection threshold, not an accuracy claim.
+Enter fullscreen first if desired. Open **Calibrate**, enter a profile name and choose five or nine points. Look at each dot with a steady head. If the app asks you to hold your gaze steady, keep looking at that same dot while it collects a fresh set of samples. Four additional dots are reserved for validation. The result is mean Euclidean distance in viewport CSS pixels between each held-out dot and its predicted position from median measurements. It assumes you looked at the dot. No physical eye tracker was used for ground truth. The app rejects a flat response or motion along only one axis before validation. A result above 18% of the viewport diagonal is rejected. This is a rejection threshold, not an accuracy claim.
 
 The screen model uses regularized regression. Successful fits and a reference head position go to local storage under the profile, device, resolution, viewport, orientation and inference engine. Use the same name to switch back. **Forget current profile** clears that combination. Clear site storage to remove all profiles. A changed head position or scale suspends convergence and falls back to direction. Recalibrate after moving the camera, changing posture or rotating the phone, including when returning to a saved setup. Camera motion and head motion cannot always be distinguished.
 
@@ -110,9 +129,9 @@ Open [the development app](http://127.0.0.1:5217). Run `npm run preview` for a l
 | src/main.tsx, style.css | React controls, dialogs and preview |
 | src/camera.ts, session.ts, performance.ts | Source lifecycle, frame scheduling, status, adaptive resolution |
 | src/inference.ts, public/worker.js, public/engine.mjs | Worker, fallback, remote transport, model execution |
-| src/eyes.ts, pose.ts, gaze.ts, subject.ts, smoothing.ts | Iris measurements, head pose, projection, confidence and filtering |
+| src/eyes.ts, pose.ts, gaze.ts, motion.ts, subject.ts, smoothing.ts | Iris measurements, head pose, projection, confidence and filtering |
 | src/calibration.ts, scene.ts | Profile fitting, independent checks and possible targets |
-| src/framing.ts, render.ts, video.ts, record.ts | Synchronized overlays, timeline indexing, offline and live encoding |
+| src/framing.ts, pointers.ts, render.ts, video.ts, record.ts | Synchronized overlays, timeline indexing, offline and live encoding |
 | server/ | Optional TLS and CPU inference |
 | backup_v1/, legacy/ | Archived ZIP source and the newer pre-upgrade workspace source, retained for comparison only |
 

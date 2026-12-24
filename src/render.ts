@@ -1,7 +1,7 @@
 import type { Options, Point, Box } from './types.ts'
 import type { Track } from './gaze.ts'
 import mesh from './mesh.json'
-import { edge } from './pose.ts'
+import { inside, pictureBounds, pointers } from './pointers.ts'
 import { contours } from './eyes.ts'
 import { framing } from './framing.ts'
 
@@ -54,7 +54,8 @@ export function draw(
   boxes: Box[],
   mirror: boolean,
   opt: Options,
-  screen?: Point
+  screen?: Point,
+  showDirection = true
 ) {
   const { w, h, k, dx, dy, map } = framing(frame.width, frame.height, opt.format, mirror)
   if (canvas.width !== w || canvas.height !== h) {
@@ -121,22 +122,14 @@ export function draw(
       ctx.stroke()
     }
   }
-  if (!ray || (!screen && Math.hypot(ray.x, ray.y) < 0.016)) {
+  if (!ray || (!screen && (!showDirection || Math.hypot(ray.x, ray.y) < 0.016))) {
     ctx.restore()
     return
   }
-  ctx.strokeStyle = ctx.shadowColor = opt.color
-  ctx.lineWidth = opt.thickness * scale
-  ctx.shadowBlur = opt.glow ? 6 * scale : 0
-  ctx.beginPath()
-  for (const eye of q.visible) {
-    const a = map(eye.i)
-    if (a.x < 0 || a.x > w || a.y < 0 || a.y > h) continue
-    const end = screen
-      ? { x: screen.x * w, y: screen.y * h }
-      : edge(a, { x: mirror ? -ray.x : ray.x, y: ray.y }, w, h)
-    if (end) segment(a, end)
-  }
-  ctx.stroke()
+  const bounds = pictureBounds(w, h, dx, dy)
+  const origins = q.visible.map((eye) => map(eye.i)).filter((a) => inside(a, bounds))
+  const target = screen && { x: screen.x * w, y: screen.y * h }
+  pointers(ctx, origins, { x: mirror ? -ray.x : ray.x, y: ray.y }, target, bounds, opt, scale)
   ctx.restore()
+  return target && inside(target, bounds) && origins.length > 0
 }
