@@ -1,4 +1,5 @@
 import { MotionPanel } from './MotionPanel.tsx'
+import { Analysis } from './Analysis.tsx'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -25,6 +26,8 @@ import {
   MonitorUp,
   Check,
   Focus,
+  ChartNoAxesCombined,
+  Square,
 } from 'lucide-react'
 import { Session, idle } from './session.ts'
 import { defaults, type Options } from './types.ts'
@@ -70,6 +73,16 @@ function Iris() {
         <circle r="86" strokeWidth=".6" />
         <path d="M-176 0h352M0-114v228" strokeDasharray="3 6" />
       </g>
+      <g stroke="#88deca" strokeWidth=".8">
+        {Array.from({ length: 120 }, (_, i) => (
+          <path
+            key={i}
+            opacity={i % 5 ? 0.28 : 0.85}
+            transform={'rotate(' + i * 3 + ')'}
+            d={i % 5 ? 'M0 -101v3' : 'M0 -106v8'}
+          />
+        ))}
+      </g>
       <path
         d="M-139 0 Q0 -139 139 0 Q0 139 -139 0Z"
         stroke="url(#edge)"
@@ -88,18 +101,20 @@ function Iris() {
         />
       ))}
       <circle r="63" stroke="#60ccb2" opacity=".45" />
+      <circle r="54" stroke="#afffea" opacity=".45" strokeDasharray="1 3" />
       <circle r="27" fill="#050c0f" stroke="#68cdb2" />
       <circle cx="-15" cy="-16" r="6" fill="white" opacity=".9" />
       <circle cx="-5" cy="-24" r="2" fill="white" />
       <path
         d="M-169-52v-21h21m296 0h21v21m0 104v21h-21m-296 0h-21V52"
-        stroke="#619285"
+        stroke="#82e4cd"
         strokeWidth="1.5"
       />
     </svg>
   )
 }
 const fmt = (n: number) => Math.floor(n / 60) + ':' + String(Math.floor(n % 60)).padStart(2, '0')
+const views = ['Lines', 'Eyes', 'Motion', 'Mesh', 'Angles', 'Debug'] as const
 function App() {
   const canvas = useRef<HTMLCanvasElement>(null),
     eyePreview = useRef<HTMLCanvasElement>(null),
@@ -108,16 +123,21 @@ function App() {
   const [state, set] = useState(idle),
     [opt, update] = useState(defaults),
     [panel, show] = useState(''),
+    [dragging, drag] = useState(false),
     [token, code] = useState(''),
     [clip, save] = useState<Blob>(),
     [full, expand] = useState(false)
   const live = !!state.mode,
     video = state.mode === 'video',
     rec = !!state.recording,
-    busy = state.busy || state.exporting
+    busy = state.busy || !!state.job
   const distant = opt.performance === 'Distance'
   const showDetail = distant || opt.view === 'Eyes' || opt.view === 'Debug'
   const s = () => session.current!
+  const collecting = live && s().collecting
+  useEffect(() => {
+    if (!live && panel === 'analysis') show('')
+  }, [live, panel])
   function change<K extends keyof Options>(key: K, value: Options[K]) {
     const next = { ...opt, [key]: value }
     update(next)
@@ -169,7 +189,29 @@ function App() {
     </label>
   )
   return (
-    <main className={live ? 'live' : ''}>
+    <main
+      className={live ? 'live' : ''}
+      onDragOver={(e) => {
+        e.preventDefault()
+        const allowed = !live && !panel && !opt.remote && e.dataTransfer.types.includes('Files')
+        e.dataTransfer.dropEffect = allowed ? 'copy' : 'none'
+        drag(allowed)
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) drag(false)
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        drag(false)
+        if (live || panel || opt.remote) return
+        const files = e.dataTransfer.files
+        if (files.length !== 1 || !files[0].type.startsWith('video/')) {
+          s().message('Drop one video file or choose Open video')
+          return
+        }
+        s().launch('video', token, files[0])
+      }}
+    >
       <input
         ref={file}
         type="file"
@@ -228,10 +270,29 @@ function App() {
           <div className="tools">
             {live && state.ready && (
               <small>
-                {state.paused && !state.exporting ? 'Paused' : (state.fps || '–') + ' FPS'}
+                {state.paused && !state.job ? 'Paused' : (state.fps || '–') + ' FPS'}
                 <br />
                 {state.ms} ms
               </small>
+            )}
+            {state.ready && !busy && (
+              <button
+                className="analyze"
+                disabled={rec && !collecting}
+                onClick={() => {
+                  if (collecting) {
+                    s().finishCapture()
+                    if (rec) {
+                      s().message('Report ready · stop recording to review')
+                      return
+                    }
+                  } else if (video && !state.paused) void s().play()
+                  show('analysis')
+                }}
+              >
+                {collecting ? <Square fill="currentColor" /> : <ChartNoAxesCombined />}
+                {collecting ? 'Finish' : state.report ? 'Report' : 'Analyze'}
+              </button>
             )}
             <Icon label="Tracking settings" disabled={busy} action={() => show('settings')}>
               <SlidersHorizontal />
@@ -253,11 +314,16 @@ function App() {
         </header>
       )}
       {!live && (
-        <div className="home">
+        <div className={'home' + (dragging ? ' dragging' : '')}>
           <div className="stage">
             <Iris />
-            <h1>Real-time gaze tracking</h1>
-            <p>Trace eye movement with your camera or analyze a recorded video.</p>
+            <h1>
+              Real-time <span>gaze tracking</span>
+            </h1>
+            <p>
+              Follow eye movement live or review a video frame by frame. Choose <b>Analyze</b> to chart
+              gaze angles, count blinks and save a CSV.
+            </p>
             <div className="actions">
               <button className="primary" onClick={() => s().launch('user', token)}>
                 <Video />
@@ -268,14 +334,29 @@ function App() {
                 Open video
               </button>
             </div>
-            <button
-              className="distance-toggle"
-              aria-pressed={distant}
-              onClick={() => change('performance', distant ? 'Auto' : 'Distance')}
-            >
-              <Focus />
-              Distance mode {distant ? 'on' : 'off'}
-            </button>
+            <div className="quick">
+              <label>
+                <ScanEye />
+                <select
+                  aria-label="Preview overlay"
+                  value={opt.view}
+                  onChange={(e) => change('view', e.target.value as Options['view'])}
+                >
+                  {views.map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+              </label>
+              <button
+                className="distance-toggle"
+                aria-pressed={distant}
+                onClick={() => change('performance', distant ? 'Auto' : 'Distance')}
+              >
+                <Focus />
+                Distance mode {distant ? 'on' : 'off'}
+              </button>
+            </div>
+            {!opt.remote && <small className="drop-hint">Or drop a video anywhere on this screen</small>}
             {downloadButton}
             {state.notice && (
               <p className="error" role="alert">
@@ -310,18 +391,23 @@ function App() {
           <section>
             <div className="status" role="status">
               {state.notice && <strong>{state.notice}</strong>}
+              {collecting && <span>Analyzing · {state.samples.toLocaleString()} samples</span>}
               <span>
                 <i className={state.tracked ? 'good' : ''} />
                 {state.status}
               </span>
-              {video && state.ready && !state.encoder && !state.exporting && (
-                <span>{state.indexed ? 'Use Record for playback export' : 'Reading frame index…'}</span>
+              {video && state.ready && !state.decoder && !state.job && (
+                <span>
+                  {state.indexed || state.indexFailed
+                    ? 'Use Record for playback export'
+                    : 'Reading frame index…'}
+                </span>
               )}
               {showDetail && state.detail && <span>{state.detail}</span>}
               {showDetail && state.guidance && <span>{state.guidance}</span>}
               {state.cal && <span>{state.cal}</span>}
               {state.target && <span>{state.target}</span>}
-              {state.faces > 1 && !state.exporting && (
+              {state.faces > 1 && !state.job && (
                 <span>
                   {state.selected ? 'Selected · ' : ''}
                   {state.faces} faces · tap to select
@@ -396,10 +482,17 @@ function App() {
                     </div>
                   </div>
                 )}
-                {state.exporting ? (
-                  <button className="secondary" onClick={() => (s().cancel = true)}>
-                    Cancel export · {fmt(state.time)}
-                  </button>
+                {state.job ? (
+                  <div className="job">
+                    <progress
+                      value={state.processed}
+                      max={s().clip!.times.length}
+                      aria-label="Frames processed"
+                    />
+                    <button className="secondary" onClick={() => (s().cancel = true)}>
+                      Cancel {state.job} · {state.processed} / {s().clip!.times.length}
+                    </button>
+                  </div>
                 ) : (
                   <>
                     {rec && <b className="recording">● {state.recording}</b>}
@@ -407,7 +500,7 @@ function App() {
                       {!video && (
                         <Icon
                           label="Flip camera"
-                          disabled={rec}
+                          disabled={rec || collecting}
                           action={() =>
                             s().launch(state.mode === 'user' ? 'environment' : 'user', token)
                           }
@@ -433,19 +526,19 @@ function App() {
                       ) : video ? (
                         <button
                           className="text"
-                          disabled={rec || !state.encoder}
+                          disabled={rec || !state.decoder}
                           title={
-                            state.encoder
+                            state.decoder
                               ? 'Process all frames'
                               : 'If unavailable, use Record while playing'
                           }
-                          onClick={() => s().export()}
+                          onClick={() => s().process('export')}
                         >
                           <Clapperboard />
                           Export
                         </button>
                       ) : state.mode === 'user' ? (
-                        <button className="text" onClick={() => show('calibrate')}>
+                        <button className="text" disabled={collecting} onClick={() => show('calibrate')}>
                           <Crosshair />
                           Calibrate
                         </button>
@@ -482,7 +575,10 @@ function App() {
           <span>{state.status}</span>
         </div>
       )}
-      {panel && (
+      {panel === 'analysis' && live && (
+        <Analysis session={s()} close={() => show('')} open={() => show('analysis')} />
+      )}
+      {panel && panel !== 'analysis' && (
         <div className="shade" onClick={() => show('')}>
           <article
             role="dialog"
@@ -543,7 +639,7 @@ function App() {
             ) : (
               <>
                 <div className="modes">
-                  {(['Lines', 'Eyes', 'Motion', 'Mesh', 'Angles', 'Debug'] as const).map((v) => (
+                  {views.map((v) => (
                     <button
                       aria-pressed={opt.view === v}
                       key={v}

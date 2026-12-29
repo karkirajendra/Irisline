@@ -18,6 +18,7 @@ import { degrees } from './pose.ts'
 import { record, download } from './record.ts'
 import { clamp, type Options, type Mode, type Box, type Point } from './types.ts'
 import type { Clip } from './video.ts'
+import { Report, sampleLimit } from './report.ts'
 
 export const idle = {
   mode: '' as Mode | '',
@@ -39,10 +40,14 @@ export const idle = {
   rate: 1,
   ready: false,
   recording: '',
-  exporting: false,
+  job: '' as '' | 'export' | 'analysis',
+  processed: 0,
+  report: undefined as Report | undefined,
+  samples: 0,
   frame: 0,
   indexed: false,
-  encoder: false,
+  indexFailed: false,
+  decoder: false,
   notice: '',
   tracked: false,
   faces: 0,
@@ -104,7 +109,7 @@ export class Session {
   selectFace(x: number, y: number) {
     if (
       !(this.distant || this.opt.scene || this.opt.multi || this.camera.lens) ||
-      this.state.exporting ||
+      this.state.job ||
       this.calibration ||
       !this.state.ready
     )
@@ -183,6 +188,7 @@ export class Session {
   frame = document.createElement('canvas')
   small = document.createElement('canvas')
   clip?: Clip
+  private capture?: Report
   profile?: Profile
   calibration?: Calibration
   recorder?: MediaRecorder
@@ -241,6 +247,7 @@ export class Session {
     this.lock?.release().catch(() => {})
     this.lock = undefined
     this.calibration = this.profile = this.clip = undefined
+    this.capture = undefined
     this.key = ''
     this.selection = new Selection()
     this.faces = []
@@ -279,11 +286,14 @@ export class Session {
           .then((clip) => {
             if (id !== this.generation) return
             this.clip = clip
-            this.patch({ indexed: true, encoder: !!clip.sink })
+            this.patch({ indexed: true, decoder: !!clip.sink })
             this.dirty = true
           })
           .catch(() => {
-            if (id === this.generation) this.message('Frame index unavailable · use playback recording')
+            if (id === this.generation) {
+              this.patch({ indexFailed: true })
+              this.message('Frame index unavailable · use playback recording')
+            }
           })
         v.onended = () => {
           this.stopRecord()
@@ -347,7 +357,7 @@ export class Session {
       v.paused || typeof v.requestVideoFrameCallback !== 'function' ? v.currentTime : this.presented
     if (
       this.running ||
-      this.state.exporting ||
+      this.state.job ||
       v.readyState < 2 ||
       v.seeking ||
       stamp < 0 ||
@@ -389,7 +399,7 @@ export class Session {
     this.filter = new Stabilizer()
   }
   calibrate(count: 5 | 9) {
-    if (this.state.mode !== 'user' || this.state.recording) return
+    if (this.state.mode !== 'user' || this.state.recording || this.capture) return
     this.syncProfile()
     this.neutral = new Neutral()
     this.calibration = new Calibration(count, innerWidth, innerHeight)
@@ -460,7 +470,8 @@ export class Session {
   async paint(
     source: HTMLVideoElement | HTMLCanvasElement | OffscreenCanvas,
     seconds: number,
-    id: number
+    id: number,
+    report = this.capture
   ) {
     const revision = this.revision
     const video = source instanceof HTMLVideoElement
@@ -499,7 +510,7 @@ export class Session {
       start = performance.now()
     const scene =
       this.opt.scene &&
-      (this.state.exporting ||
+      (!!this.state.job ||
         this.camera.video.paused ||
         time - this.sceneTime >= 330 ||
         time < this.sceneTime)
@@ -519,7 +530,7 @@ export class Session {
       (input, includeScene) => this.detector.run(input, includeScene),
       scene,
       this.opt.scene || this.opt.multi,
-      this.camera.video.paused && !this.state.exporting,
+      this.camera.video.paused && !this.state.job,
       search.anchor,
       () => id !== this.generation || revision !== this.revision,
       search.center,
@@ -546,6 +557,19 @@ export class Session {
     if (t?.ray) t.ray = this.neutral.relative(t.ray)
     const selfie = this.state.mode === 'user'
     const screen = this.screen(t, now)
+    if (report && (this.state.job === 'analysis' || report === this.capture)) {
+      const viewport = report.viewport
+      if (viewport && (viewport.width !== innerWidth || viewport.height !== innerHeight)) {
+        this.finishCapture()
+        this.message('View changed · analysis ended')
+      } else {
+        report.add(time, t, screen?.viewport, !!cue)
+        if (viewport && report.rows.length >= sampleLimit) {
+          this.finishCapture()
+          this.message('Sample limit reached · report ready')
+        }
+      }
+    }
     let dark = false
     if (!t) {
       const ctx = small.getContext('2d')!
@@ -571,13 +595,7 @@ export class Session {
       screen,
       this.directionActive
     )
-    if (
-      this.eyePreview &&
-      this.opt.view === 'Eyes' &&
-      t?.ray &&
-      !this.state.exporting &&
-      !this.calibration
-    )
+    if (this.eyePreview && this.opt.view === 'Eyes' && t?.ray && !this.state.job && !this.calibration)
       inspectEyes(this.eyePreview, frame, t, this.mirror)
     const c = this.calibration
     const detail =
@@ -659,6 +677,8 @@ export class Session {
     const index = times ? findFrame(times, seconds) : 0
     this.patch({
       fps,
+      samples: this.capture?.rows.length ?? 0,
+      processed: video ? 0 : this.state.processed + 1,
       ms: Math.round(data.ms),
       ready: true,
       time: seconds,
@@ -789,26 +809,49 @@ export class Session {
   snapshot() {
     this.canvas.toBlob((b) => (b ? download(b) : this.message('Capture failed')), 'image/png')
   }
-  async export() {
+  startCapture() {
+    if (!this.state.ready || this.state.mode === 'video' || this.calibration || this.capture) return
+    this.capture = new Report()
+    this.capture.viewport = { width: innerWidth, height: innerHeight }
+    this.patch({ samples: 0, report: undefined })
+  }
+  get collecting() {
+    return !!this.capture
+  }
+  finishCapture() {
+    const report = this.capture
+    this.capture = undefined
+    this.patch({ report: report?.rows.length ? report : undefined, samples: 0 })
+  }
+  async process(job: 'analysis' | 'export') {
     const id = this.generation
-    if (!this.clip || this.state.exporting) return
+    const clip = this.clip
+    if (!clip || this.state.job || this.recorder) return
     this.camera.video.pause()
     this.holdUntil = 0
     this.cancel = false
-    this.patch({ exporting: true, paused: true })
+    this.patch({ job, paused: true, processed: 0 })
     try {
       while (this.running && id === this.generation) await new Promise((r) => setTimeout(r, 20))
       if (id !== this.generation) return
       this.reset()
       this.monitor.times = []
-      const { processClip } = await import('./video.ts')
-      const blob = await processClip(
-        this.clip,
-        this.canvas,
-        (s, t) => this.paint(s, t, id),
-        () => this.cancel || this.generation !== id
-      )
-      if (blob && id === this.generation) {
+      const { processClip, scanClip } = await import('./video.ts')
+      const cancelled = () => this.cancel || this.generation !== id
+      if (cancelled()) return
+      const report = job === 'analysis' ? new Report() : undefined
+      const paint = (source: HTMLCanvasElement | OffscreenCanvas, time: number) =>
+        this.paint(source, time, id, report)
+      if (report) {
+        const complete = await scanClip(clip, paint, cancelled)
+        if (complete && !cancelled()) {
+          this.patch({ report })
+          return report
+        }
+        return
+      }
+      const blob = await processClip(clip, this.canvas, paint, cancelled)
+      if (blob && !cancelled()) {
         this.save(blob)
         this.message('Export ready · download below')
       }
@@ -817,7 +860,7 @@ export class Session {
     } finally {
       if (id === this.generation) {
         this.reset()
-        this.patch({ exporting: false })
+        this.patch({ job: '' })
       }
     }
   }

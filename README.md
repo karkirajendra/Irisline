@@ -12,6 +12,28 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 
 Open [localhost](http://localhost:8000) in Chrome. Use **Start camera** or **Open video**. Opening the HTML directly from the filesystem will prevent workers and models from loading. If this port is busy, change it in the command and URL. The ZIP includes both the editable source and the compiled site. Serve only `dist/` in production.
 
+## Review a session
+
+Choose a preview overlay on the home screen. Open a camera or video, then select **Analyze** in the top bar. With local processing you can also drop a single video onto the home screen.
+
+- **Camera** — Choose **Start analysis**, then **Finish** to open the report. For a screen heatmap, calibrate the front camera first and keep the same position. Analysis ends automatically at 100,000 samples or when the viewport size changes. Camera analysis only includes frames that inference processed.
+- **Video** — Choose **Analyze full video** to decode the clip from the beginning with the saved face selections. This requires browser decoding support and accepts up to 100,000 indexed frames. The pass runs independently of playback speed and requires no video encoder. Cancelling discards the partial results. The player returns to its previous position.
+- **Report** — Switch between **Gaze** and **Head** to compare angles at the same instant. Drag the slider or use its arrow keys to examine a sample. The arrow buttons jump to events, tracking gaps, recoveries and face changes. On video, **View frame** seeks the player to the sample. Reopen **Report** to continue. **Tracked** is the fraction of samples with a gaze estimate. **Longest run** measures continuous tracking and breaks at a missing estimate, a detected subject change, a selection cue or a gap over 250 ms.
+- **Screen heatmap** — Brighter cells contain more on-screen estimates. The map uses calibrated viewport coordinates only. Off-screen predictions, suspended calibration and missing estimates contribute nothing. The grid shows sample counts, which can vary with frame rate.
+- **Save CSV** — Export your measurements before stopping, switching sources or leaving a live camera tab. The app keeps a single report in memory. **Clear report** removes it and lets you start another. It contains no images or face landmarks. Treat downloaded measurements as private.
+
+### Reading the CSV
+
+| Columns | Interpretation |
+| --- | --- |
+| `time_ms` | Video presentation time or camera time since the first sample, in milliseconds |
+| `tracked`, `quality` | 1 for a usable direction, 0 otherwise. Quality is a signal score from 0 to 1 when available. It does not measure gaze accuracy. |
+| `gaze_x_deg`, `gaze_y_deg` | Estimated horizontal and vertical gaze angles in the source image before mirroring or neutral adjustment. Positive means right or down. Missing estimates are blank. |
+| `head_yaw_deg`, `head_pitch_deg` | Estimated head rotation in degrees in source coordinates |
+| `phase`, `events` | Current movement or tracking status and newly detected events separated by a vertical bar. Blinks are confirmed on reopening. A sustained saccade counts once. |
+| `screen_x`, `screen_y` | Calibrated viewport fractions from the top left. Values outside 0–1 are preserved in the CSV. |
+| `subject_change` | 1 for a face selection cue or a detected switch. Totals span all selected subjects, and a switch can go undetected. |
+
 ## Use the camera
 
 1. Allow camera access and face a soft light. Move close enough to resolve both irises. Try **Eyes** in the display selector. The rings should stay on the irises.
@@ -133,9 +155,12 @@ npm run dev -- --port 5217
 
 Open [the development app](http://127.0.0.1:5217). Run `npm run preview` for a local production preview. See [testing and measured results](TESTING.md) and [model provenance and limitations](MODELS.md).
 
+After a successful production build, run `python3 scripts/release.py --output Irisline-analysis.zip` to package the source, models and compiled site. Choose a new filename to keep an earlier ZIP.
+
 | Location | Responsibility |
 | --- | --- |
 | src/main.tsx, style.css | React controls, dialogs and preview |
+| src/events.ts, report.ts, Analysis.tsx, analysis.css | Movement events, session measurements, interactive review and CSV output |
 | src/camera.ts, session.ts, performance.ts | Source lifecycle, frame scheduling, status, adaptive resolution |
 | src/inference.ts, public/worker.js, public/engine.mjs | Worker, fallback, remote transport, model execution |
 | src/eyes.ts, pose.ts, gaze.ts, motion.ts, subject.ts, smoothing.ts | Iris measurements, head pose, projection, confidence and filtering |

@@ -48,6 +48,10 @@ try {
   await page.goto('http://127.0.0.1:5222/')
   await clip()
   console.log('Auto', await body(), await pixels())
+  // Auto also sweeps native-resolution tiles on paused video.
+  assert.match(await body(), /Eyes detected/)
+  assert.ok((await pixels()).n > 20)
+  await seek(3.2)
   assert.match(await body(), /no face/)
   assert.equal((await pixels()).n, 0)
   await click('Stop')

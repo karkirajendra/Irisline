@@ -43,6 +43,7 @@ export type EyeEvent = {
   duration?: number
 }
 export type EyeEvents = {
+  detected: EyeEvent['kind'][]
   phase: Phase
   fixation: number
   saccades: number
@@ -109,9 +110,11 @@ export class EventDetector {
   private cooldown = -Infinity
   private phase: Phase = 'Settling'
   private last?: EyeEvent
+  private detected: EyeEvent['kind'][] = []
   private totals = { saccades: 0, blinks: 0, winks: 0 }
 
   reset() {
+    this.detected = []
     this.clearMotion()
     this.closure = undefined
     this.blinkTimes = []
@@ -128,6 +131,7 @@ export class EventDetector {
     this.phase = 'Settling'
   }
   private emit(event: EyeEvent) {
+    this.detected.push(event.kind)
     this.last = event
   }
   // Call when no face is measured on this frame.
@@ -142,6 +146,7 @@ export class EventDetector {
   }
 
   observe(time: number, q: Measurement, vector?: Vector, moving = false): EyeEvents {
+    this.detected = []
     if (this.started === undefined || time < this.seen) {
       if (this.started !== undefined) this.reset()
       this.started = time
@@ -170,6 +175,7 @@ export class EventDetector {
     const elapsed = this.started === undefined ? 0 : time - this.started
     return {
       phase: this.phase,
+      detected: this.detected,
       fixation: this.phase === 'Fixation' && this.fixationStart ? time - this.fixationStart.time : 0,
       ...this.totals,
       rate: elapsed >= 10000 ? (this.blinkTimes.length * 60000) / Math.min(60000, elapsed) : undefined,
@@ -218,6 +224,7 @@ export class EventDetector {
       this.phase = time - now.since > limits.blinkMaximum ? 'Eyes closed' : 'Blink'
       return true
     }
+    if (now) this.phase = 'Settling'
     return !!now
   }
 
@@ -255,13 +262,14 @@ export class EventDetector {
         const event: EyeEvent = { kind: 'Saccade', time }
         this.saccade = { start: before, event }
         this.totals.saccades++
+        this.emit(event)
       }
       const { start, event } = this.saccade
       event.vector = { x: sample.x - start.x, y: sample.y - start.y }
       event.amplitude = gap(sample, start)
       event.duration = time - start.time
       event.time = time
-      this.emit(event)
+      this.last = event
       this.phase = 'Saccade'
       this.startFixation(sample)
       return

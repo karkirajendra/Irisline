@@ -1,0 +1,203 @@
+.live .analyze {
+  background: #102a26e6;
+  border-color: #71f0cd55;
+  color: var(--mint);
+  border-radius: 30px;
+  font-size: 13px;
+  gap: 7px;
+  padding: 11px 14px;
+}
+.job {
+  display: grid;
+  gap: 8px;
+}
+.job progress {
+  width: 100%;
+  accent-color: var(--mint);
+  height: 6px;
+}
+@media (max-height: 550px) and (orientation: landscape) {
+  .job {
+    right: 12px;
+    top: 30%;
+  }
+}
+@media (max-width: 430px) {
+  .live .analyze {
+    padding: 10px;
+    gap: 4px;
+  }
+  .live .badge {
+    font-size: 9px;
+    gap: 4px;
+  }
+  .live header {
+    gap: 4px;
+  }
+  .live .icon {
+    width: 38px;
+    height: 38px;
+  }
+  .live .tools small {
+    font-size: 10px;
+  }
+}
+@media (max-width: 365px) {
+  .live .analyze svg {
+    display: none;
+  }
+  .live .badge i {
+    display: none;
+  }
+}
+.analysis[open] {
+  display: grid;
+  width: min(580px, 96vw);
+  max-width: none;
+  max-height: 94dvh;
+  gap: 14px;
+  color: #f6f8fa;
+  background: #11171a;
+  border: 1px solid var(--edge);
+  border-radius: 24px;
+  padding: clamp(14px, 4vw, 24px);
+  font-variant-numeric: tabular-nums;
+  overscroll-behavior: contain;
+}
+.analysis::backdrop {
+  background: #030608b8;
+  backdrop-filter: blur(10px);
+}
+.analysis p {
+  font-size: 13px;
+  max-width: none;
+  color: #abbac0;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  text-align: center;
+  font-size: 12px;
+  color: #b1c1c9;
+  padding: 15px 0;
+  border: 1px solid var(--edge);
+  background: #1a2327;
+  border-radius: 16px;
+}
+.metrics div + div {
+  border-left: 1px solid var(--edge);
+}
+.metrics b {
+  display: block;
+  font-size: 22px;
+  color: white;
+  font-weight: 550;
+}
+.metrics div:first-child b {
+  color: var(--mint);
+}
+.analysis .trace {
+  background: #090f12;
+  border: 1px solid var(--edge);
+  padding: 14px;
+  border-radius: 16px;
+  font-size: 13px;
+}
+.trace select {
+  font-size: inherit;
+  padding: 5px 8px;
+  border-radius: 8px;
+  margin-right: auto;
+}
+.trace span {
+  color: var(--mint);
+}
+.trace span + span {
+  color: #ffbf73;
+}
+.trace small {
+  color: #a8bac2;
+}
+.trace .plot {
+  cursor: crosshair;
+  position: relative;
+  background:
+    linear-gradient(#ffffff0c 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff0c 1px, transparent 1px);
+  background-size: 10% 25%;
+  height: clamp(96px, 18vh, 142px);
+  margin-top: 10px;
+  border-bottom: 1px solid var(--edge);
+}
+.plot::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 100%;
+  height: 1px;
+  background: #ffffff24;
+}
+.plot canvas {
+  width: 100%;
+  height: 100%;
+}
+.plot .cursor {
+  position: absolute;
+  width: 1px;
+  height: 100%;
+  background: #ffffffaa;
+}
+.plot small {
+  position: absolute;
+  top: 0;
+  left: 3px;
+}
+.trace input {
+  width: 100%;
+  margin: 6px 0 0;
+  cursor: pointer;
+}
+.sample {
+  text-align: center;
+  font-size: 14px;
+}
+.analysis .icon {
+  flex-shrink: 0;
+}
+.analysis summary {
+  font-size: 14px;
+  cursor: pointer;
+  color: var(--mint);
+}
+.heatmap {
+  display: grid;
+  margin: 14px auto;
+  background: #081112;
+  gap: 1px;
+  border: 1px solid #40615a;
+}
+.heatmap div {
+  background: var(--mint);
+}
+.analysis .report-actions button {
+  padding: 12px;
+  flex: 1;
+  font-size: 14px;
+}
+@media (max-width: 440px) {
+  .metrics {
+    font-size: 10px;
+  }
+  .metrics b {
+    font-size: 18px;
+  }
+  .analysis .trace {
+    padding: 10px;
+    font-size: 12px;
+  }
+  .analysis .report-actions button {
+    font-size: 12px;
+    gap: 4px;
+    padding: 12px 4px;
+  }
+}

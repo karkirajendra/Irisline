@@ -26,6 +26,25 @@ export async function openClip(file: File) {
   return { times, sink }
 }
 export type Clip = Awaited<ReturnType<typeof openClip>>
+export async function scanClip(
+  clip: Clip,
+  paint: (src: HTMLCanvasElement | OffscreenCanvas, t: number) => Promise<void>,
+  cancel: () => boolean,
+  encode?: (time: number, duration: number) => Promise<void>
+) {
+  if (!clip.sink) throw Error('Use Record during playback · decoder unavailable')
+  let first: number | undefined
+  for await (const { canvas, timestamp, duration } of clip.sink.canvases()) {
+    if (cancel()) return false
+    first ??= timestamp
+    await paint(canvas, timestamp)
+    if (cancel()) return false
+    if (encode) await encode(timestamp - first, duration)
+  }
+  if (first === undefined) throw Error('No frames decoded')
+  return true
+}
+
 export async function processClip(
   clip: Clip,
   out: HTMLCanvasElement,
@@ -46,15 +65,7 @@ export async function processClip(
   output.addVideoTrack(source)
   await output.start()
   try {
-    let first: number | undefined
-    for await (const { canvas, timestamp, duration } of clip.sink.canvases()) {
-      if (cancel()) return
-      first ??= timestamp
-      await paint(canvas, timestamp)
-      if (cancel()) return
-      await source.add(timestamp - first, duration)
-    }
-    if (first === undefined) throw Error('No frames decoded')
+    if (!(await scanClip(clip, paint, cancel, (t, d) => source.add(t, d)))) return
     await output.finalize()
     return new Blob([output.target.buffer!], { type: mp4 ? 'video/mp4' : 'video/webm' })
   } finally {
